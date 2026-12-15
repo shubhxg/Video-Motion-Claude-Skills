@@ -1,0 +1,11 @@
+[
+ {"say":"Two apps. Same features. Same bugs.","scene":"dark_phones"},
+ {"say":"Yet people swear the beautiful one is easier to use.","scene":"dark_circle"},
+ {"say":"That's the aesthetic usability effect.","scene":"pixel_flower"},
+ {"say":"In nineteen ninety five, researchers in Japan tested cash machine screens. The prettier layouts were rated easier to use.","scene":"card_study"},
+ {"say":"When something looks good, we forgive its small flaws, and trust it faster.","scene":"card_forgive"},
+ {"say":"But here's the catch. Beauty can hide real problems.","scene":"dark_bug"},
+ {"say":"In testing, people say it was easy, even after four tries.","scene":"card_test"},
+ {"say":"So watch what people do, not just what they say.","scene":"pixel_eye"},
+ {"say":"Make it beautiful. Then make sure it works.","scene":"dark_final"}
+]
