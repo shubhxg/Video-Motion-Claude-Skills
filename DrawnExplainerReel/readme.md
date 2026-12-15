@@ -26,6 +26,13 @@ To brand it as your own, replace `assets/avatar.png` inside the `.skill` file an
 
 - `drawn-explainer-reel.skill`: the full skill package (instructions, render and sound scripts, avatar). Upload this to Claude.
 - `skill.md`: the skill's instructions, for reading on GitHub.
+- `scripts/`: the same scripts that are inside the package:
+  - `setup.sh`: one-time install of Python packages, fonts and the voice model
+  - `voice.py`: narrates `script.json` and writes the line timings
+  - `render_example.py`: draws every frame with cairo; copy it and rewrite the scene functions for each new topic
+  - `mix_example.py`: mixes narration with pencil, shutter and swoosh sounds
+  - `build.sh`: renders the scenes, mixes the audio and joins the final MP4
+- `assets/`: `avatar.png` (the corner badge photo) and `script_example.json` (a sample script)
 
 ## Requirements for Claude (installed automatically on first run)
 
