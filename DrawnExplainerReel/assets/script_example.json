@@ -1,11 +1,77 @@
 [
- {"say":"Two apps. Same features. Same bugs.","scene":"dark_phones"},
- {"say":"Yet people swear the beautiful one is easier to use.","scene":"dark_circle"},
- {"say":"That's the aesthetic usability effect.","scene":"pixel_flower"},
- {"say":"In nineteen ninety five, researchers in Japan tested cash machine screens. The prettier layouts were rated easier to use.","scene":"card_study"},
- {"say":"When something looks good, we forgive its small flaws, and trust it faster.","scene":"card_forgive"},
- {"say":"But here's the catch. Beauty can hide real problems.","scene":"dark_bug"},
- {"say":"In testing, people say it was easy, even after four tries.","scene":"card_test"},
- {"say":"So watch what people do, not just what they say.","scene":"pixel_eye"},
- {"say":"Make it beautiful. Then make sure it works.","scene":"dark_final"}
+ {
+  "say": "Your MVP is a rocket. Light, fast, built for one job.",
+  "head": "Your MVP is a rocket. Light, fast, built for one job.",
+  "mk": [
+   4,
+   9
+  ],
+  "scene": "rocket"
+ },
+ {
+  "say": "Then the feature requests roll in. Dark mode. AI. Integrations. A dashboard nobody asked for.",
+  "head": "Then the feature requests roll in.",
+  "mk": [
+   2
+  ],
+  "scene": "rocket"
+ },
+ {
+  "say": "Every feature adds weight.",
+  "head": "Every feature adds weight.",
+  "mk": [
+   3
+  ],
+  "scene": "rocket"
+ },
+ {
+  "say": "Pendo looked at six hundred fifteen products. Eighty percent of their features were rarely or never used.",
+  "head": "",
+  "mk": [],
+  "scene": "card_pendo"
+ },
+ {
+  "say": "Meanwhile, new users land in a maze.",
+  "head": "Meanwhile, new users land in a maze.",
+  "mk": [
+   6
+  ],
+  "scene": "maze"
+ },
+ {
+  "say": "Too many buttons. No clear first step. So they leave.",
+  "head": "Too many buttons. No clear first step. So they leave.",
+  "mk": [
+   9,
+   1
+  ],
+  "scene": "churn"
+ },
+ {
+  "say": "The fix? Pick one painful problem, and solve it better than anyone.",
+  "head": "Pick one painful problem. Solve it better than anyone.",
+  "mk": [
+   1,
+   6
+  ],
+  "scene": "knife"
+ },
+ {
+  "say": "Ship that. Listen. Then let customers earn your next feature.",
+  "head": "Ship that. Listen. Then let customers earn your next feature.",
+  "mk": [
+   2,
+   9
+  ],
+  "scene": "levelup"
+ },
+ {
+  "say": "Do one thing so well, they can't leave.",
+  "head": "Do one thing so well, they can’t leave.",
+  "mk": [
+   1,
+   7
+  ],
+  "scene": "final"
+ }
 ]

@@ -1,80 +1,75 @@
-import json, numpy as np, soundfile as sf, math
+import json, numpy as np, soundfile as sf
 from scipy.signal import resample_poly, butter, lfilter
 import render as R
-
-SR = 48000; L = R.L; TOT = R.TOTAL; N = int(TOT * SR); rng = np.random.default_rng(2)
-
+SR = 48000; L = R.L; TOT = R.TOTAL; N = int(TOT * SR); rng = np.random.default_rng(4); S = R.S
 def add(buf, t, x, g=1.0):
     s = int(t * SR)
     if s < 0 or s >= len(buf): return
     n = min(len(x), len(buf) - s); buf[s:s + n] += g * x[:n]
-
-def bp(x, lo, hi):
-    b, a = butter(2, [lo / (SR / 2), hi / (SR / 2)], 'band'); return lfilter(b, a, x)
-
-def pencil(dur):
-    n = int(dur * SR); x = bp(rng.standard_normal(n), 2500, 7000)
-    t = np.arange(n) / SR; grain = 0.6 + 0.4 * np.abs(np.sin(2 * np.pi * (9 + 3 * rng.random()) * t))
-    return x * grain * np.minimum(1, t / 0.03) * np.minimum(1, (dur - t) / 0.06)
-
-def click():
-    n = int(0.035 * SR); t = np.arange(n) / SR
-    return bp(rng.standard_normal(n), 1500, 6000) * np.exp(-t * 160) + 0.5 * np.sin(2 * np.pi * 900 * t) * np.exp(-t * 220)
-
-def shutter(): return np.concatenate([click() * 1.4, np.zeros(int(0.06 * SR)), click()])
-
+def bp(x, lo, hi): b, a = butter(2, [lo / (SR / 2), hi / (SR / 2)], 'band'); return lfilter(b, a, x)
+def sq(f, d, duty=0.5, decay=6.0, f2=None):
+    n = int(d * SR); t = np.arange(n) / SR
+    ff = f if f2 is None else f * (f2 / f) ** (t / d)
+    ph = np.cumsum(ff) / SR; w = np.where((ph % 1) < duty, 1.0, -1.0)
+    return w * np.exp(-t * decay) * np.minimum(1, t / 0.004)
+def noise(d, lo=200, hi=6000, decay=5.0):
+    n = int(d * SR); t = np.arange(n) / SR; return bp(rng.standard_normal(n), lo, hi) * np.exp(-t * decay)
+def pencil(d):
+    n = int(d * SR); t = np.arange(n) / SR; x = bp(rng.standard_normal(n), 2500, 7000)
+    return x * (0.6 + 0.4 * np.abs(np.sin(2 * np.pi * 10 * t))) * np.minimum(1, t / 0.03) * np.minimum(1, (d - t) / 0.06)
 def swoosh(d=0.4):
     n = int(d * SR); t = np.arange(n) / SR; return bp(rng.standard_normal(n), 300, 2500) * np.sin(np.pi * t / d) ** 2
-
-voice = np.zeros(N)
+def arp(notes, step=0.07, d=0.12, g=1.0):
+    out = np.zeros(int((len(notes) * step + d) * SR))
+    for k, f in enumerate(notes):
+        x = sq(f, d, 0.25, 10); s = int(k * step * SR); out[s:s + len(x)] += x
+    return out * g
+voice = np.zeros(N); sfx = np.zeros(N)
 for l in L:
-    if l['i'] >= len(json.load(open('script.json'))): continue
+    if not S[l['i']]['say']: continue
     a, sr = sf.read(f"audio/l{l['i']:02d}.wav"); add(voice, l['start'], resample_poly(a, 2, 1))
-
-sfx = np.zeros(N)
-wt = lambda i, txt: R.word_times(i, txt.split())
-st = lambda i: R.scene_span(i)[0]
-P = []
-w = wt(0, 'Two apps. Same features. Same bugs.'); P += [(w[2], .45), (w[5] + .1, .5)]
-w = wt(1, 'Yet people swear the beautiful one is easier to use.'); P += [(w[4] + .25, .6)]
-w = wt(2, 'That’s the aesthetic- usability effect.'); P += [(w[3] + .2, .5)]
-w = wt(5, 'But here’s the catch. Beauty can hide real problems.'); P += [(w[8] - .3, .8), (w[8] + .15, .5), (w[8] + .5, .6)]
-w = wt(7, 'So watch what people do, not just what they say.'); P += [(w[4] + .15, .55), (w[9] + .1, .3)]
-w = wt(8, 'Make it beautiful. Then make sure it works.'); P += [(w[2] + .1, .45), (w[7] + .2, .6)]
-for i in (3, 4, 6):
-    me = R.S[i]['scene']; sp = R.FRONTS[me]; body = sp['body']; n = len(body)
-    span = L[i]['dur'] * (0.35 if me == 'card_test' else 0.92)
-    pos = body.find(sp['mark']) + len(sp['mark']); tm = L[i]['start'] + span * pos / n + 0.1
-    P += [(tm, .55)] + ([(tm + .9, .4)] if me == 'card_test' else [])
-    for k, ch in enumerate(body):
-        pass  # typing clicks removed
-    add(sfx, st(i) + 0.05, swoosh(0.45), 0.12)
-for t0, d in P: add(sfx, t0, pencil(d), 0.05)
-add(sfx, st(1) + 1.0, shutter(), 0.22); add(sfx, st(8) + 0.8, shutter(), 0.22)
-for i in (2, 5, 7, 8, 9): add(sfx, st(i), swoosh(0.35), 0.08)
-w = wt(9, 'Follow me for more such informative content.'); add(sfx, w[0] + .35, pencil(.6), 0.05)
-for i, durb in ((2, 1.9), (7, 1.4)):
-    for k in range(40):
-        f = 1200 + rng.random() * 1800; n = int(0.05 * SR); t = np.arange(n) / SR
-        add(sfx, st(i) + 0.15 + durb * k / 40, np.sin(2 * np.pi * f * t) * np.exp(-t * 70), 0.02)
-
-# music: warm e-piano, 92 bpm, Dmaj9 - Bm7 - Gmaj7 - A6
-beat = 60 / 92; m = lambda n: 440 * 2 ** ((n - 69) / 12)
-def ep(f, d, a):
-    n = int(d * SR); t = np.arange(n) / SR; env = np.exp(-t * 1.8) * (1 - np.exp(-t * 300))
-    return a * env * np.sin(2 * np.pi * f * t + 0.8 * np.sin(2 * np.pi * f * t) * np.exp(-t * 3))
-music = np.zeros(N); chords = [[50, 57, 61, 64, 66], [47, 54, 57, 62], [43, 54, 59, 62, 66], [45, 52, 57, 61, 64]]
-pos = 0.0; k = 0
-while pos < TOT:
-    c = chords[k % 4]; add(music, pos, ep(m(c[0] - 12), 3.2, 0.5))
-    for b in (0, 1.5, 2, 3):
-        for j, nn in enumerate(c[1:]): add(music, pos + b * beat + j * 0.012, ep(m(nn), 1.4, 0.09 if b else 0.12))
-    for b in range(8):
-        n = int(0.04 * SR); t = np.arange(n) / SR
-        add(music, pos + b * beat / 2, bp(rng.standard_normal(n), 6000, 12000) * np.exp(-t * 90), 0.05 if b % 2 else 0.025)
-    pos += 4 * beat; k += 1
-t = np.arange(N) / SR; music *= np.minimum(1, np.minimum(t / 0.8, (TOT - t) / 1.5))
-envv = np.convolve(np.abs(voice), np.ones(4800) / 4800, 'same'); music *= 1 - 0.5 * np.clip(envv / 0.05, 0, 1)
+B = 0.035   # chiptune level
+# scene swooshes + pencil marks on headline words
+for i, sc in enumerate(S):
+    st = R.scene_span(i)[0]
+    if i and sc['scene'] != S[i - 1]['scene']: add(sfx, st, swoosh(0.4), 0.08)
+    if sc.get('head'):
+        wt = R.word_times(i, sc['head'].split())
+        for k, m in enumerate(sc.get('mk', [])):
+            if m < len(wt): add(sfx, wt[m] + (0.2 if k == 0 else 0.1), pencil(0.5 if k == 0 else 0.4), 0.045)
+# rocket: liftoff rumble, icon blips rising in pitch, stall slide-whistle, crash
+add(sfx, R.T_LIFT - 0.1, noise(1.8, 60, 900, 1.4), 0.22)
+add(sfx, R.T_LIFT, sq(220, 0.5, 0.5, 3, 660), B * 0.8)
+for k, (ta, name, *_ ) in enumerate(R.ATTACH): add(sfx, ta, sq(440 * 2 ** (k / 14), 0.09, 0.25, 18), B)
+add(sfx, R.T_STALL, sq(900, 0.85, 0.5, 1.0, 120), B * 1.1)
+add(sfx, R.T_CRASH, noise(1.2, 60, 5000, 3.5), 0.6); add(sfx, R.T_CRASH, sq(110, 0.6, 0.5, 4, 40), B * 2)
+for k in range(3): add(sfx, R.T_CRASH + 0.4 + k * 0.33, sq(392 / (1.26 ** k), 0.22, 0.5, 6), B * 1.4)  # sad trombone-ish blips
+# card: tick per usage block
+tm = None
+sp = R.FRONTS['card_pendo']; body = sp['body']; i = 3; span = L[i]['dur'] * 0.92
+tm = L[i]['start'] + span * (body.find(sp['mark']) + len(sp['mark'])) / len(body) + 0.1
+add(sfx, tm, pencil(0.55), 0.05); add(sfx, tm + 0.9, pencil(0.4), 0.05)
+for k in range(5): add(sfx, tm + 0.3 + k * 0.12, sq(660 if k == 0 else 220, 0.07, 0.25, 20), B)
+# maze footsteps + "?" bonks
+for k in range(int((R.MZ1 - R.MZ0) * 7)): add(sfx, R.MZ0 + 0.4 + k / 7, sq(180 + 40 * (k % 2), 0.03, 0.5, 40), B * 0.6)
+for tg in R.MTARGETS:
+    j = R.ROUTE.index(tg); tj = R.MZ0 + 0.4 + (R.MZ1 - R.MZ0 - 0.4) * j / (len(R.ROUTE) - 1)
+    add(sfx, tj, sq(520, 0.12, 0.5, 10, 300), B)
+# churn: "?" pops, heart breaks, game-over jingle
+for t0, k in R.CUST:
+    add(sfx, t0 + R.WALK, sq(700, 0.08, 0.25, 14, 900), B * 0.8)
+    add(sfx, R.cust_exit(k) - 0.1, arp([523, 392], 0.09, 0.14), B * 1.2)
+add(sfx, R.cust_exit(3) - 0.15, arp([392, 330, 262, 196], 0.14, 0.22), B * 1.4)
+# knife: clunk, slice, ding
+add(sfx, R.T_SWISS + 0.35, sq(140, 0.18, 0.5, 12), B * 2); add(sfx, R.T_SWISS + 0.35, noise(0.15, 200, 1500, 20), 0.15)
+add(sfx, R.T_SLICE, noise(0.25, 2500, 9000, 8), 0.25); add(sfx, R.T_SLICE + 0.22, arp([1047, 1568], 0.06, 0.25), B * 1.2)
+# level up: XP fills, chest, fanfare, hearts refill
+for tk, f in ((R.T_SHIP, 523), (R.T_LISTEN, 659), (R.T_EARN, 784)): add(sfx, tk, arp([f, f * 1.25], 0.05, 0.1), B)
+for k in range(4): add(sfx, L[7]['start'] + 0.3 + k * 0.35, sq(880, 0.06, 0.25, 20), B * 0.8)
+add(sfx, R.T_EARN + 0.2, arp([988, 1319], 0.05, 0.16), B * 1.2)
+add(sfx, R.T_LVL, arp([523, 659, 784, 1047, 784, 1047], 0.08, 0.16), B * 1.6)
+# final launch whoosh
+add(sfx, L[8]['start'] + 0.6, sq(200, 1.0, 0.5, 1.5, 1200), B); add(sfx, L[8]['start'] + 0.6, noise(1.3, 60, 1200, 1.5), 0.18)
+w = R.word_times(9, 'Follow me for more such informative content.'.split()); add(sfx, w[0] + .35, pencil(.6), 0.05)
 mix = voice + sfx; mix /= np.max(np.abs(mix)) * 1.05
-sf.write('audio/mix_raw.wav', np.stack([mix, mix], 1), SR)
-print('ok', len(P), 'pencil marks')
+sf.write('audio/mix_raw.wav', np.stack([mix, mix], 1), SR); print('ok')
