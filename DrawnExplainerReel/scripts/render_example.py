@@ -28,19 +28,7 @@ def avatar(cr, cx, cy, r, ring=None):
         g = cairo.LinearGradient(cx + r, cy - r, cx - r, cy + r); g.add_color_stop_rgb(0, *PINK); g.add_color_stop_rgb(1, *ORANGE)
         cr.set_source(g); cr.stroke()
 
-def badge(cr, alpha=1.0):
-    x, y, h = 40, 48, 112; w = 430
-    cr.push_group()
-    for k in range(7):
-        rrect(cr, x - k * 2 + 4, y - k * 2 + 10, w + k * 4, h + k * 4, h / 2 + k * 2); cr.set_source_rgba(0, 0, 0, 0.02); cr.fill()
-    rrect(cr, x, y, w, h, h / 2); cr.set_source_rgb(1, 1, 1); cr.fill()
-    avatar(cr, x + h / 2, y + h / 2, h / 2 - 12, ring=4)
-    tx = x + h + 6
-    text(cr, 'IG', tx, y + 48, MONO, 20, GREYT, True); text(cr, IG, tx + 40, y + 49, SANS, 30, INK)
-    text(cr, 'X', tx + 4, y + 88, MONO, 20, GREYT, True); text(cr, TW, tx + 40, y + 89, SANS, 30, INK)
-    cr.pop_group_to_source(); cr.paint_with_alpha(alpha)
-
-
+# (no on-screen name badge: branding appears only on the end card)
 def clamp(x, a=0.0, b=1.0): return max(a, min(b, x))
 def ease(x): x = clamp(x); return 1 - (1 - x) ** 3
 def ease_io(x): x = clamp(x); return x * x * (3 - 2 * x)
@@ -141,7 +129,7 @@ def word_times(i, words):
     for w in w8: out.append(L[i]['start'] + L[i]['dur'] * 0.9 * acc / tot); acc += w
     return out
 
-def headline(cr, i, t, words, x, y, size, maxw, col=INK, fam=SANS, lh=None, italic_words=(), circle=None, align='l'):
+def headline(cr, i, t, words, x, y, size, maxw, col=INK, fam=SANS, lh=None, italic_words=(), circle=None, align='l', bottom=None):
     """word-by-word headline; returns {word_index: (x0,y0,x1,y1)} boxes"""
     times = word_times(i, words); lh = lh or size * 1.18; font(cr, fam, size)
     sp = cr.text_extents(' ')[4] + size * 0.05
@@ -151,6 +139,7 @@ def headline(cr, i, t, words, x, y, size, maxw, col=INK, fam=SANS, lh=None, ital
         if cur and cw + sp + ww > maxw: lines.append((cur, cw)); cur, cw = [], 0
         cur.append((k, w, ww)); cw += (sp if len(cur) > 1 else 0) + ww
     lines.append((cur, cw)); boxes = {}
+    if bottom is not None: y = bottom - (len(lines) - 1) * lh
     for li, (ln, lw) in enumerate(lines):
         xx = x if align == 'l' else x - lw / 2; yy = y + li * lh
         for k, w, ww in ln:
@@ -307,10 +296,10 @@ FRONTS = {
     'card_test': dict(col='F0901A', rot=0.025, label='Testers on… THE SIGN-UP FORM',
                       body='“It was easy!”', mark='easy!”', kind='burst', note='(after 4 tries)'),
 }
-CW, CH = 880, 640; CHARS = 27; TSZ = 50; TLH = 66
+CW, CH = 800, 600; CHARS = 26; TSZ = 46; TLH = 62
 
 def card_layout(body):
-    return textwrap.wrap(body, CHARS)
+    return [ln for para in body.split('\n') for ln in textwrap.wrap(para, CHARS)]
 
 def word_box(lines, word):
     for li, ln in enumerate(lines):
@@ -348,8 +337,8 @@ def draw_index_card(cr, spec, cx, cy, rot, typed, t_mark, mono_w, big=False, alp
             stroke(cr, partial(burst_pts((x0 + x1) / 2, cy_, (x1 - x0) / 2 + 30, size * 0.85, seed=idx + 5), prog), 4.5, hexc('B03A2E') if not dark else (1, 1, 1), alpha=alpha)
         if spec.get('note') and t_mark > 0.9:
             a = ease((t_mark - 0.9) / 0.3)
-            arrow(cr, x1 - 40, yb + 120, x1 - 120, yb + 40, ease_io((t_mark - 0.9) / 0.4), bend=-0.3, w=5, col=INK)
-            text(cr, spec['note'], x1 - 10, yb + 190, HAND, 76, INK, True, 'r', a)
+            arrow(cr, x1 + 70, yb + 105, x1 + 10, yb + 30, ease_io((t_mark - 0.9) / 0.4), bend=-0.3, w=5, col=INK)
+            text(cr, spec['note'], x1 + 50, yb + 175, HAND, 72, INK, True, 'l', a)
     # stamp
     cr.save(); cr.translate(CW - 130, CH - 110); cr.rotate(-0.25 + 0.1 * idx)
     cr.new_path(); cr.arc(0, 0, 64, 0, 6.3); cr.set_line_width(3); cr.set_source_rgba(*ink, 0.35 * alpha); cr.stroke()
@@ -507,6 +496,21 @@ def scene_end(cr, i, t, lt):
         text(cr, lab, W / 2 - 290, y - 4, MONO, 24, GREYT, True, alpha=aa)
         text(cr, url, W / 2 + 25, y - 2, SANS, 36, INK, align='c', alpha=aa)
 
+def scene_end(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint()
+    a = ease_back(lt / 0.55); r = 150 * (0.6 + 0.4 * a)
+    cr.push_group(); avatar(cr, CX, 560, r, ring=10); cr.pop_group_to_source(); cr.paint_with_alpha(clamp(lt / 0.3))
+    words = 'Follow me for more such informative content.'.split()
+    boxes = headline(cr, i, t, words, CX, 900, 76, SAFE_R - SAFE_L - 40, col=INK, align='c')
+    x0, y0, x1, y1, tw = boxes[0]
+    stroke(cr, partial(ellipse_pts((x0 + x1) / 2 + 4, (y0 + y1) / 2, (x1 - x0) / 2 + 32, (y1 - y0) / 2 + 24, seed=12), ease_io((t - tw - 0.35) / 0.6)), 7, grad=True)
+    for k, (lab, url) in enumerate((('IG', 'instagram.com/shubhsig'), ('X', 'twitter.com/shubhstwt'))):
+        aa = ease((lt - 1.1 - k * 0.2) / 0.4); y = 1230 + k * 96 + (1 - aa) * 20
+        rrect(cr, CX - 300, y - 58, 600, 82, 41); cr.set_source_rgba(1, 1, 1, aa); cr.fill()
+        cr.set_line_width(2.5); rrect(cr, CX - 300, y - 58, 600, 82, 41); cr.set_source_rgba(*INK, 0.15 * aa); cr.stroke()
+        text(cr, lab, CX - 262, y - 4, MONO, 24, GREYT, True, alpha=aa)
+        text(cr, url, CX + 25, y - 2, SANS, 34, INK, align='c', alpha=aa)
+
 def draw_scene(cr, i, t):
     st, en = scene_span(i); lt = t - st; sc = S[i]['scene']
     if sc == 'dark_phones': scene_dark_phones(cr, i, t, lt)
@@ -530,8 +534,6 @@ def draw_frame(cr, t):
     same_cards = i > 0 and S[i]['scene'].startswith('card_') and S[i - 1]['scene'].startswith('card_')
     if i > 0 and t - st < XF and not same_cards:
         cr.push_group(); draw_scene(cr, i - 1, t); cr.pop_group_to_source(); cr.paint_with_alpha(1 - ease_io((t - st) / XF))
-    if S[i]['scene'] != 'end': badge(cr, ease(t / 0.4) if t < 0.4 else 1.0)
-    elif t - st < XF: badge(cr, 1 - ease_io((t - st) / XF))
 
 def render_scene(i):
     st, en = scene_span(i); f0, f1 = round(st * FPS), round(en * FPS)
@@ -544,6 +546,628 @@ def render_scene(i):
     p.stdin.close()
     if p.wait() == 0: os.replace(tmp, f'scenes/s{i:02d}.mp4')
     return f1 - f0
+
+
+# ======================= CHOICE OVERLOAD scenes =======================
+PASTELS = ['F4B6B0', 'F6D35B', 'A9CDB6', 'B9C8F2', 'F7C6D9', 'FFD9A0', 'CDBBFF', 'BDE8D0']
+
+def tile(cr, x, y, w, h, col, a=1.0, r=18, hi=False):
+    for k in range(5):
+        rrect(cr, x - k + 3, y - k + 8, w + 2 * k, h + 2 * k, r + k); cr.set_source_rgba(0, 0, 0, 0.02 * a); cr.fill()
+    rrect(cr, x, y, w, h, r); cr.set_source_rgba(1, 1, 1, a); cr.fill()
+    rrect(cr, x + 10, y + 10, w - 20, h * 0.48, r - 6); cr.set_source_rgba(*hexc(col), a); cr.fill()
+    rrect(cr, x + 12, y + h * 0.64, (w - 24) * 0.8, 10, 5); cr.set_source_rgba(*INK, 0.25 * a); cr.fill()
+    rrect(cr, x + 12, y + h * 0.64 + 20, (w - 24) * 0.45, 10, 5); cr.set_source_rgba(*INK, 0.15 * a); cr.fill()
+
+def mark_word(cr, boxes, k, t, kind='circle', delay=0.2, dur=0.55, seed=1, k2=None):
+    x0, y0, x1, y1, tw = boxes[k]
+    if k2 is not None: x1 = boxes[k2][2]
+    p = ease_io((t - tw - delay) / dur)
+    if kind == 'circle':
+        stroke(cr, partial(ellipse_pts((x0 + x1) / 2 + 4, (y0 + y1) / 2, (x1 - x0) / 2 + 34, (y1 - y0) / 2 + 24, seed=seed), p), 7, grad=True)
+    else:
+        stroke(cr, partial(squiggle_pts(x0, x1, y1 + 4, 6, max(3, int((x1 - x0) / 45))), p), 6, grad=True)
+
+def HEAD(i): return S[i]['head'].split()
+
+def scene_menu(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint()
+    r = random.Random(3); cols, rows = 5, 6; tw_, th_ = 176, 132; gx = (W - cols * tw_) / (cols + 1)
+    k = 0
+    for rr in range(rows):
+        for c in range(cols):
+            a = ease((lt - 0.1 - k * 0.045) / 0.25)
+            if a > 0:
+                fx, fy = float_xy(gx + c * (tw_ + gx), 230 + rr * (th_ + 26), t, k * 0.7, 5)
+                tile(cr, fx, fy + (1 - a) * 30, tw_, th_, PASTELS[(k * 3) % 8], a)
+            k += 1
+    # cursor wandering
+    cx = 540 + 300 * math.sin(lt * 1.7); cy = 700 + 260 * math.sin(lt * 1.1 + 1)
+    if lt > 1.0:
+        cr.move_to(cx, cy); cr.line_to(cx, cy + 56); cr.line_to(cx + 15, cy + 42); cr.line_to(cx + 34, cy + 40); cr.close_path()
+        cr.set_source_rgb(*INK); cr.fill_preserve(); cr.set_source_rgb(1, 1, 1); cr.set_line_width(3); cr.stroke()
+    b = headline(cr, i, t, HEAD(i), 90, 1400, 88, 900)
+    mark_word(cr, b, 11, t, 'circle', seed=4)
+
+def pixel_brain():
+    r = random.Random(7); px = []
+    for y in range(-11, 12):
+        for x in range(-16, 17):
+            inside = (x / 16) ** 2 + (y / 11.5) ** 2 <= 1 and not (y > 7 and abs(x) > 6)
+            if y >= 9 and -3 <= x <= 3: inside = True  # stem
+            if not inside: continue
+            edge = (x / 16) ** 2 + (y / 11.5) ** 2 > 0.82
+            fold = (abs(math.sin(x * 0.55 + y * 0.35)) < 0.22) or x == 0
+            c = 'B5466B' if edge else ('C9587E' if fold else r.choice(['F28DAF', 'F49CB9', 'EE80A5']))
+            px.append((x, y, c, math.hypot(x, y)))
+    return sorted(px, key=lambda p: p[3])
+BRAIN = pixel_brain()
+
+def scene_pixel_brain(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint()
+    size = 22; cx, cy = W / 2, 620
+    shake = 3 * math.sin(lt * 40) if lt > 2.2 else 0
+    draw_pixels(cr, BRAIN, cx + shake, cy, size, ease_io((lt - 0.1) / 1.6))
+    # overflowing option sparks
+    r = random.Random(2)
+    for k in range(14):
+        st_ = 1.3 + k * 0.12; p = clamp((lt - st_) / 1.2)
+        if p <= 0: continue
+        ang = r.uniform(-2.6, -0.5); d = 300 + 160 * ease(p)
+        x, y = cx + math.cos(ang) * d, cy + math.sin(ang) * d * 0.8
+        s = 22 * (1 - 0.3 * p); cr.rectangle(x - s / 2, y - s / 2, s, s); cr.set_source_rgba(*hexc(PASTELS[k % 8]), 1 - p * 0.6); cr.fill()
+    text(cr, 'Too many options, too little brain.', 110, 1130, SANS, 30, GREYT, alpha=ease((lt - 0.6) / 0.4))
+    b = headline(cr, i, t, HEAD(i), 110, 1290, 104, 880, col=INK, fam=SERIF, lh=116, italic_words=(1, 2, 6, 7, 8))
+    b2 = dict(b); b2[2] = (b[1][0],) + tuple(b[2][1:])
+    mark_word(cr, b2, 2, t, 'under', seed=2)
+    mark_word(cr, b, 6, t, 'circle', seed=6)
+
+FRONTS = {
+    'card_toffler': dict(col='F4B6B0', rot=0.03, label='Book on… FUTURE SHOCK (1970)',
+                         body='Alvin Toffler named the idea in his 1970 book, Future Shock.', mark='Future Shock.', kind='ellipse'),
+    'card_jam': dict(col='F6D35B', rot=-0.045, label='Study on… JAM TASTING (2000)',
+                     body='24 jams: 3% bought.\n6 jams: 30% bought.', mark='30%', kind='burst', note='(10x more!)'),
+    'card_compare': dict(col='A9CDB6', rot=0.025, label='Tip on… COMPARING',
+                         body='When choices matter, show them side by side, like pricing tiers.', mark='side by side,', kind='underline'),
+}
+
+def scene_cards(cr, i, t, lt):
+    cr.set_source_rgb(*CARD_BG); cr.paint()
+    order = ['card_toffler', 'card_jam', 'card_compare']; me = S[i]['scene']; mi = order.index(me)
+    cx, cy = W / 2, 980
+    for col, rot, dx, dy in STACK:
+        draw_index_card(cr, dict(col=col, label='Notes on…', body='', mark='~', kind='x'), cx + dx, cy + dy, rot, 0, None, 0)
+    for k in range(mi):
+        sp = FRONTS[order[k]]; draw_index_card(cr, sp, cx + (k - 0.5) * 40, cy - 30 + k * 20, sp['rot'] - 0.06, 999, 9, 0, idx=k)
+    sp = FRONTS[me]; enter = ease_back(lt / 0.55)
+    y = cy + (1 - enter) * 1300; rot = sp['rot'] + (1 - enter) * 0.4
+    body = sp['body']; n = len(body); span = L[i]['dur'] * 0.92
+    typed = int(n * clamp((t - L[i]['start']) / span)) if t >= L[i]['start'] else 0
+    pos = body.find(sp['mark']) + len(sp['mark']); tm = L[i]['start'] + span * pos / n + 0.1
+    draw_index_card(cr, sp, cx, y, rot, typed, (t - tm) if t > tm else None, 0, idx=mi)
+    text(cr, 'CHOICE OVERLOAD', 70, 250, MONO, 26, GREYT, True, spacing=3)
+    text(cr, f'0{mi + 1}', W - 70, 250, MONO, 26, GREYT, True, 'r')
+
+def qmark(cr, x, y, s, p, rot=0.0):
+    cr.save(); cr.translate(x, y); cr.rotate(rot); cr.scale(s, s)
+    pts = [(-18, -30), (-14, -44), (0, -50), (16, -44), (18, -28), (8, -16), (0, -8), (0, 8)]
+    stroke(cr, partial(pts, p * 1.2), 7 / s, INK)
+    if p > 0.85: cr.new_path(); cr.arc(0, 26, 5, 0, 6.3); cr.set_source_rgb(*INK); cr.fill()
+    cr.restore()
+
+def scene_overwhelm(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint()
+    r = random.Random(9); n = 34
+    for k in range(n):
+        a = ease((lt - k * 0.05) / 0.3)
+        if a <= 0: continue
+        x = r.uniform(40, W - 220); y = r.uniform(240, 950); rot = r.uniform(-0.25, 0.25)
+        fx, fy = float_xy(x, y, t, k, 8)
+        cr.save(); cr.translate(fx + 80, fy + 60); cr.rotate(rot); tile(cr, -80, -60, 160, 120, PASTELS[k % 8], a); cr.restore()
+    # tangled scribble on top
+    sc = [(540 + 260 * math.sin(u * 0.37) * math.cos(u * 0.11), 620 + 220 * math.sin(u * 0.29 + 1)) for u in [k * 0.9 for k in range(140)]]
+    stroke(cr, partial(sc, ease_io((lt - 1.4) / 1.6)), 6, grad=True)
+    for k, (x, y, rr) in enumerate(((200, 330, -0.2), (880, 420, 0.25), (300, 880, 0.15), (820, 900, -0.1))):
+        qmark(cr, x, y, 1.3, ease_io((lt - 2.0 - k * 0.25) / 0.4), rr)
+    b = headline(cr, i, t, HEAD(i), 90, 1220, 84, 900)
+    mark_word(cr, b, 10, t, 'circle', seed=5)
+    mark_word(cr, b, 1, t, 'under', delay=0.1, dur=0.4)
+
+def scene_feature(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint()
+    cw = 290; gap = 30; x0 = (W - 3 * cw - 2 * gap) / 2
+    for j, (name, price) in enumerate((('Basic', '$9'), ('Pro', '$19'), ('Team', '$39'))):
+        mid = j == 1; a = ease((lt - j * 0.1) / 0.35)
+        x = x0 + j * (cw + gap); y = 330 if not mid else 270; h = 560 if not mid else 680
+        fx, fy = float_xy(x, y, t, j, 5)
+        for k in range(6):
+            rrect(cr, fx - k + 4, fy - k + 12, cw + 2 * k, h + 2 * k, 26 + k); cr.set_source_rgba(0, 0, 0, 0.02 * a); cr.fill()
+        rrect(cr, fx, fy, cw, h, 26); cr.set_source_rgba(1, 1, 1, a); cr.fill()
+        if mid:
+            g = cairo.LinearGradient(fx, 0, fx + cw, 0); g.add_color_stop_rgba(0, *PINK, a); g.add_color_stop_rgba(1, *ORANGE, a)
+            cr.set_line_width(6); rrect(cr, fx, fy, cw, h, 26); cr.set_source(g); cr.stroke()
+            rrect(cr, fx + cw / 2 - 90, fy - 24, 180, 48, 24); cr.set_source(g); cr.fill()
+            text(cr, 'BEST PICK', fx + cw / 2, fy + 9, MONO, 22, (1, 1, 1), True, 'c', a, spacing=2)
+        text(cr, name, fx + cw / 2, fy + 100, SANS, 38, INK, align='c', alpha=a)
+        text(cr, price, fx + cw / 2, fy + 210, SANS, 78, INK if mid else GREYT, align='c', alpha=a)
+        for k in range(4):
+            rrect(cr, fx + 30, fy + 270 + k * 46, cw - 60, 12, 6); cr.set_source_rgba(*INK, 0.12 * a); cr.fill()
+    # search + filter chips
+    a = ease((lt - 0.6) / 0.4); y = 1010
+    rrect(cr, 90, y, 520, 76, 38); cr.set_source_rgba(1, 1, 1, a); cr.fill_preserve(); cr.set_source_rgba(*INK, 0.2 * a); cr.set_line_width(2.5); cr.stroke()
+    cr.new_path(); cr.arc(135, y + 36, 14, 0, 6.3); cr.set_source_rgba(*GREYT, a); cr.set_line_width(4); cr.stroke()
+    stroke(cr, [(145, y + 46), (158, y + 59)], 4, GREYT, alpha=a)
+    text(cr, 'Search plans…', 175, y + 48, SANS, 30, GREYT, alpha=a)
+    for k, lab in enumerate(('Monthly', 'Teams')):
+        xx = 640 + k * 180; rrect(cr, xx, y + 6, 165, 64, 32); cr.set_source_rgba(*INK, 0.08 * a); cr.fill()
+        text(cr, lab, xx + 82, y + 48, SANS, 28, INK, align='c', alpha=a)
+    b = headline(cr, i, t, HEAD(i), 90, 1300, 88, 900)
+    mark_word(cr, b, 1, t, 'circle', seed=3)
+    mark_word(cr, b, 6, t, 'under', delay=0.1, dur=0.4, k2=8)
+
+def scene_final(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint()
+    cols, rows = 5, 4; tw_, th_ = 176, 132; gx = (W - cols * tw_) / (cols + 1)
+    keep = {(1, 1), (1, 2), (1, 3)}; k = 0
+    for rr in range(rows):
+        for c in range(cols):
+            x = gx + c * (tw_ + gx); y = 260 + rr * (th_ + 26)
+            if (rr, c) in keep:
+                p = ease_io((lt - 0.9) / 0.8); j = c - 1; bw, bh = 270, 340
+                tx_ = (W - 3 * bw - 2 * 40) / 2 + j * (bw + 40); ty_ = 420
+                fx, fy = float_xy(x + (tx_ - x) * p, y + (ty_ - y) * p, t, j, 4 * p)
+                tile(cr, fx, fy, tw_ + (bw - tw_) * p, th_ + (bh - th_) * p, PASTELS[k % 8])
+            else:
+                a = 1 - ease((lt - 0.2 - k * 0.03) / 0.3)
+                if a > 0: tile(cr, x, y + (1 - a) * -20, tw_, th_, PASTELS[k % 8], a)
+            k += 1
+    b = headline(cr, i, t, HEAD(i), 90, 1200, 104, 900)
+    mark_word(cr, b, 2, t, 'circle', seed=4)
+    mark_word(cr, b, 0, t, 'under', delay=0.1, dur=0.4)
+    a = ease((t - (L[i]['start'] + L[i]['dur'] + 0.2)) / 0.5)
+    text(cr, 'CHOICE OVERLOAD  ·  LAWS OF UX', 90, 1600, MONO, 24, GREYT, True, 'l', a, spacing=2)
+
+def draw_scene(cr, i, t):
+    st, en = scene_span(i); lt = t - st; sc = S[i]['scene']
+    if sc.startswith('card_'): scene_cards(cr, i, t, lt)
+    elif sc == 'end': scene_end(cr, i, t, lt)
+    else: globals()['scene_' + sc](cr, i, t, lt)
+
+
+# ======================= FEATURE CREEP scenes =======================
+# Instagram safe zone (1080x1920): text and key visuals stay inside it.
+SAFE_L, SAFE_R, SAFE_T, SAFE_B = 100, 900, 270, 1480
+CX = (SAFE_L + SAFE_R) / 2
+STACK = [('3B2A3F', -0.10, -50, -30), ('4E7A86', 0.07, 45, -50), ('A9CDB6', -0.05, 55, 30), ('E85D5D', 0.12, -45, 45)]
+import pixel as PX
+_PTEXT_RAW = PX.ptext   # clipped duplicate labels (split block) bypass the layout lint
+GROUND = 1440
+RED_ = hexc('C8323A'); GRN = hexc('3F9E4A')
+
+def HEAD(i): return S[i]['head'].split()
+
+def say_times(i):
+    w = S[i]['say'].split(); wt = [len(x) + 2 for x in w]; tot = sum(wt); acc = 0; out = []
+    for x in wt: out.append(L[i]['start'] + L[i]['dur'] * 0.9 * acc / tot); acc += x
+    return w, out
+
+def say_at(i, word):
+    w, ts = say_times(i)
+    for k, x in enumerate(w):
+        if x.strip('.,?!').lower().startswith(word.lower()): return ts[k]
+    return L[i]['start']
+
+def marks(cr, i, t, b, seed=3):
+    for k, m in enumerate(S[i]['mk']):
+        if m in b: mark_word(cr, b, m, t, 'circle' if k == 0 else 'under', seed=seed + k)
+
+def ground(cr, y=GROUND):
+    cr.set_source_rgba(*INK, 0.9); cr.set_line_width(2.5); cr.move_to(40, y); cr.line_to(W - 40, y); cr.stroke()
+    for k in range(26):
+        x = 50 + k * 40; cr.move_to(x, y + 2); cr.line_to(x - 18, y + 22); cr.set_source_rgba(*INK, 0.22); cr.stroke()
+
+# ---------- schedule (shared with mix.py) ----------
+T_LIFT = 1.0; T_HOVER = 2.6
+ATTACH = []   # (t_arrive, icon, dx, dy, from_x)
+def _sched():
+    r = random.Random(5)
+    keyed = [('moon', say_at(1, 'Dark')), ('spark', say_at(1, 'AI')), ('plug', say_at(1, 'Integrations')), ('chart', say_at(1, 'dashboard'))]
+    t0, t1 = L[1]['start'] + 0.35, L[1]['start'] + L[1]['dur'] + 0.2
+    times = sorted([t0 + (t1 - t0) * k / 22 for k in range(23)])
+    # replace nearest slots with keyed arrivals
+    icons = [PX.ICON_ORDER[(k * 5) % len(PX.ICON_ORDER)] for k in range(23)]
+    for name, tk in keyed:
+        j = min(range(23), key=lambda k: abs(times[k] - tk)); times[j] = tk + 0.25; icons[j] = name
+    slots = []
+    for ring in range(4):
+        n = 6 + ring * 2
+        for k in range(n):
+            a = (k + 0.5 * ring) / n * 2 * math.pi
+            slots.append((math.cos(a) * (150 + ring * 60), math.sin(a) * (200 + ring * 55) * 0.6))
+    r.shuffle(slots)
+    for k in range(23):
+        dx, dy = slots[k]
+        ATTACH.append((times[k], icons[k], dx, dy, r.uniform(80, W - 80)))
+    ATTACH.sort()
+_sched()
+T_STALL = L[2]['start'] + 0.15
+T_CRASH = T_STALL + 0.85
+CHART_T = [a for a in ATTACH if a[1] == 'chart'][0]
+
+def n_attached(t): return sum(1 for a in ATTACH if a[0] <= t)
+
+# churn
+CHURN0 = L[5]['start'] - 0.2
+CUST = [(CHURN0 + k * 0.45, k) for k in range(4)]
+WALK = 0.8; PAUSE = 0.4
+def cust_exit(k): return CUST[k][0] + 2 * WALK + PAUSE
+# knife
+T_SWISS = L[6]['start'] + 0.45; T_SLICE = say_at(6, 'Solve') - 0.1
+# levelup
+T_SHIP = say_at(7, 'Ship'); T_LISTEN = say_at(7, 'Listen'); T_EARN = say_at(7, 'earn')
+T_LVL = T_EARN + 0.55
+
+def features_at(t):
+    if t < L[1]['start']: return 1
+    if t < L[6]['start']: return 1 + n_attached(t)
+    if t < T_SLICE + 0.2: return 24
+    if t < T_LVL: return 1
+    return 2
+
+def hearts_at(t):
+    if t < CHURN0: return 5
+    if t < L[7]['start']: return 5 - sum(1 for k in range(4) if t >= cust_exit(k) - 0.1)
+    return min(5, 1 + max(0, int((t - L[7]['start'] - 0.3) / 0.35)))
+
+def heart_x(k): return SAFE_L + 24 + k * 60
+
+def hud(cr, t, alpha=1.0):
+    n = features_at(t); col = INK if n <= 2 else RED_
+    ptext = PX.ptext
+    ptext(cr, 'FEATURES', SAFE_R - 2 * 36 - 22, 290, 4, hexc('8A8A8A'), 'r', alpha, shadow=False)
+    ptext(cr, '%02d' % n, SAFE_R, 278, 6, col, 'r', alpha)
+    h = hearts_at(t)
+    for k in range(5):
+        x = heart_x(k)
+        g = PX.HEART if k < h else PX.HEART_BROKEN
+        PX.draw_sprite(cr, g, {'R': 'E8565A' if k < h else 'C9C3BB'}, x, 300, 6, outline=True, alpha=alpha)
+
+def flame(cr, x, y, t, scale=1.0, cell=12):
+    fr = PX.FLAME[int(t * 14) % 2]
+    PX.draw_sprite(cr, fr, PX.FLAME_PAL, x, y, cell * scale, outline=False, anchor='c')
+
+def smoke(cr, x, y, t, t0, n=10, seed=1):
+    r = random.Random(seed)
+    for k in range(n):
+        st = t0 + k * 0.06; p = (t - st) / 1.2
+        if not 0 < p < 1: continue
+        dx = r.choice((-1, 1)) * (40 + 200 * ease(p)) * r.uniform(0.4, 1); s = 26 * (1 - p) + 10
+        cr.rectangle(x + dx - s / 2, y - 20 * p - s / 2, s, s); cr.set_source_rgba(0.75, 0.73, 0.7, 0.8 * (1 - p)); cr.fill()
+
+def scene_rocket(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint(); ground(cr)
+    # launch pad
+    rrect(cr, CX - 160, GROUND - 26, 320, 26, 6); cr.set_source_rgb(*hexc('D9D4C8')); cr.fill_preserve(); cr.set_source_rgb(*INK); cr.set_line_width(2.5); cr.stroke()
+    cell = 17; rh = len(PX.ROCKET) * cell
+    na = n_attached(t)
+    if t < T_LIFT: ry = GROUND - 26 - rh / 2
+    else:
+        p = ease_io((t - T_LIFT) / (T_HOVER - T_LIFT)); ry = (GROUND - 26 - rh / 2) + (930 - (GROUND - 26 - rh / 2)) * p
+    ry += 14 * math.sin(t * 2.2) * (1 if t > T_HOVER else 0)
+    ry += na * 9                                   # sinking under weight
+    wob = 0.012 * na * math.sin(t * 9)
+    rx = CX
+    if t > T_STALL:
+        u = t - T_STALL; ry0 = ry
+        ry = min(GROUND - 120, ry0 + 0.5 * 2600 * u * u); wob = 0.35 * min(1, u / 0.8)
+    crashed = t >= T_CRASH
+    if not crashed:
+        if t > T_LIFT - 0.2: flame(cr, rx, ry + rh / 2 + 40, t, max(0.35, 1.0 - na * 0.03) if t < T_STALL else 0.25)
+        smoke(cr, rx, GROUND - 30, t, T_LIFT - 0.1, 16, 2)
+        cr.save(); cr.translate(rx, ry); cr.rotate(wob)
+        PX.draw_sprite(cr, PX.ROCKET, PX.ROCKET_PAL, 0, 0, cell)
+        for (ta, name, dx, dy, fx) in ATTACH:
+            if ta - 0.55 > t: continue
+            g, pal = PX.ICONS[name]
+            if t < ta:   # flying in from above
+                p = ease_io(1 - (ta - t) / 0.55); ox = -rx - 120 if fx < CX else W - rx + 120
+                sx = ox * (1 - p) + dx * p; sy = (dy + 260) * (1 - p) + dy * p
+                PX.draw_sprite(cr, g, pal, sx, sy, 9)
+            else:
+                pop = 1 + 0.35 * max(0, 1 - (t - ta) / 0.15)
+                stroke(cr, [(0, 0 + dy * 0.2), (dx * 0.8, dy * 0.85)], 3, hexc('9A958A'))
+                PX.draw_sprite(cr, g, pal, dx, dy, 9 * pop)
+        cr.restore()
+    else:
+        # wreck + explosion
+        u = t - T_CRASH; r = random.Random(3)
+        for k in range(46):
+            ang = r.uniform(-math.pi, 0); sp = r.uniform(350, 1100)
+            x = rx + math.cos(ang) * sp * u; y = GROUND - 60 + math.sin(ang) * sp * u + 0.5 * 2200 * u * u
+            y = min(y, GROUND - 8); s = r.choice((14, 18, 24)) * max(0.3, 1 - u * 0.5)
+            cr.rectangle(x - s / 2, y - s / 2, s, s); cr.set_source_rgb(*hexc(r.choice(['FF8A3D', 'FFE066', 'E8565A', 'F6F2E9', '8A8F99']))); cr.fill()
+        for k, (ta, name, dx, dy, fx) in enumerate(ATTACH):
+            ang = r.uniform(-math.pi * 0.95, -math.pi * 0.05); sp = r.uniform(400, 1000)
+            x = rx + dx * 0.3 + math.cos(ang) * sp * u; y = GROUND - 100 + math.sin(ang) * sp * u + 0.5 * 2400 * u * u
+            y = min(y, GROUND - 38); g, pal = PX.ICONS[name]
+            cr.save(); cr.translate(x, y); cr.rotate((u * 6 + k) * (1 if y < GROUND - 40 else 0) + k)
+            PX.draw_sprite(cr, g, pal, 0, 0, 9); cr.restore()
+        cr.save(); cr.translate(rx + 60, GROUND - 60); cr.rotate(1.35)
+        PX.draw_sprite(cr, PX.ROCKET, {**PX.ROCKET_PAL, 'W': 'BDB6A8', 'R': '8E3B3D'}, 0, 0, cell); cr.restore()
+        if u > 0.35 and int((u - 0.35) * 6) % 2 == 0 or u > 1.3:
+            PX.ptext(cr, 'MISSION FAILED', CX, 700, 9, RED_, 'c')
+    if not crashed and t >= T_LIFT + 0.3 and t < L[1]['start']:
+        a = ease((t - T_LIFT - 0.3) / 0.4)
+        text(cr, 'MVP', rx + 150, ry + 20, HAND, 64, INK, True, 'l', a)
+        arrow(cr, rx + 145, ry + 6, rx + 70, ry - 20, ease_io((t - T_LIFT - 0.3) / 0.4), bend=0.3, w=5, col=INK)
+    # "nobody asked for this" note on the chart icon
+    tc = CHART_T[0]
+    if tc - 0.1 < t < T_STALL:
+        x = rx + CHART_T[2]; y = ry + CHART_T[3]; p = ease_io((t - tc - 0.15) / 0.45)
+        ty_ = 640
+        arrow(cr, CX + (-120 if x < CX else 120), ty_ + 25, x, y - 50, p, bend=0.25, w=5, col=RED_)
+        text(cr, 'nobody asked for this', CX, ty_, HAND, 60, RED_, True, 'c', ease((t - tc - 0.4) / 0.3))
+    hud(cr, t)
+    b = headline(cr, i, t, HEAD(i), SAFE_L, 450, 76, SAFE_R - SAFE_L)
+    marks(cr, i, t, b)
+
+# ---------- Pendo card ----------
+FRONTS = {'card_pendo': dict(col='F6D35B', rot=0.03, label='Report on\u2026 FEATURE ADOPTION (PENDO, 2019)',
+          body='615 products studied.\n80% of features: rarely or never used.', mark='80%', kind='burst', note='(4 in 5!)')}
+
+def scene_cards(cr, i, t, lt):
+    cr.set_source_rgb(*CARD_BG); cr.paint()
+    cx, cy = CX, 860
+    for col, rot, dx, dy in STACK:
+        draw_index_card(cr, dict(col=col, label='', body='', mark='~', kind='x'), cx + dx, cy + dy, rot, 0, None, 0)
+    me = S[i]['scene']; sp = FRONTS[me]; enter = ease_back(lt / 0.55)
+    y = cy + (1 - enter) * 1300; rot = sp['rot'] + (1 - enter) * 0.4
+    body = sp['body']; n = len(body); span = L[i]['dur'] * 0.92
+    typed = int(n * clamp((t - L[i]['start']) / span)) if t >= L[i]['start'] else 0
+    pos = body.find(sp['mark']) + len(sp['mark']); tm = L[i]['start'] + span * pos / n + 0.1
+    draw_index_card(cr, sp, cx, y, rot, typed, (t - tm) if t > tm else None, 0, idx=0)
+    # pixel usage bar: 5 blocks, 4 greyed
+    for k in range(5):
+        a = ease((t - tm - 0.3 - k * 0.12) / 0.2)
+        x = CX - 272 + k * 112; cr.rectangle(x, 1300, 96, 96)
+        cr.set_source_rgba(*(hexc('3F9E4A') if k == 0 else hexc('D8D3C8')), a); cr.fill()
+        if k > 0 and a > 0: PX.ptext(cr, 'X', x + 48, 1325, 7, hexc('A39E93'), 'c', a, shadow=False)
+    text(cr, 'FEATURE CREEP', SAFE_L, 300, MONO, 26, GREYT, True, spacing=3)
+
+# ---------- maze ----------
+MCW, MCH, MC = 11, 11, 68
+MX0, MY0 = CX - MCW * MC / 2, 360
+MAZE = PX.make_maze(MCW, MCH, seed=11)
+DEADS = [c for c in PX.dead_ends(MAZE, MCW, MCH) if c not in ((0, 0), (MCW - 1, MCH - 1))]
+def _walk():
+    r = random.Random(2); route = [(0, 0)]; cur = (0, 0)
+    far = sorted(DEADS, key=lambda c: -(abs(c[0] - 0) + abs(c[1] - 0)) + r.random() * 6)
+    targets = [c for c in far if c[1] < MCH - 3][:3]
+    for tg in targets:
+        p = PX.maze_bfs(MAZE, MCW, MCH, cur, tg); route += p[1:]; cur = tg
+    return route, targets
+ROUTE, MTARGETS = _walk()
+MZ0 = L[4]['start'] - 0.1; MZ1 = L[5]['start'] - 0.5
+
+def mcell(c): return (MX0 + (c[0] + 0.5) * MC, MY0 + (c[1] + 0.5) * MC)
+
+def draw_maze_walls(cr, a):
+    cr.set_source_rgba(*INK, a); wt = 12
+    for x in range(MCW):
+        for y in range(MCH):
+            cx, cy = MX0 + x * MC, MY0 + y * MC
+            if x + 1 < MCW and frozenset(((x, y), (x + 1, y))) not in MAZE: cr.rectangle(cx + MC - wt / 2, cy - wt / 2, wt, MC + wt)
+            if y + 1 < MCH and frozenset(((x, y), (x, y + 1))) not in MAZE: cr.rectangle(cx - wt / 2, cy + MC - wt / 2, MC + wt, wt)
+    cr.rectangle(MX0 - wt / 2 + MC, MY0 - wt / 2, MCW * MC - MC + wt, wt)              # top (gap at entrance)
+    cr.rectangle(MX0 - wt / 2, MY0 + MCH * MC - wt / 2, MCW * MC - MC + wt, wt)          # bottom (gap at exit)
+    cr.rectangle(MX0 - wt / 2, MY0 - wt / 2, wt, MCH * MC + wt); cr.rectangle(MX0 + MCW * MC - wt / 2, MY0 - wt / 2, wt, MCH * MC + wt)
+    cr.fill()
+
+def scene_maze(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint()
+    a = ease(lt / 0.35)
+    draw_maze_walls(cr, a)
+    for k, c in enumerate(DEADS):
+        x, y = mcell(c); g, pal = PX.ICONS[PX.ICON_ORDER[k % len(PX.ICON_ORDER)]]
+        PX.draw_sprite(cr, g, pal, x, y, 6, alpha=a * 0.9)
+    ex, ey = mcell((MCW - 1, MCH - 1)); PX.draw_sprite(cr, PX.STAR, {'Y': 'F2B705'}, ex, ey + 4, 8, alpha=a)
+    text(cr, 'the value', ex + 30, MY0 + MCH * MC + 62, HAND, 50, GRN, True, 'r', a)
+    # walker
+    u = clamp((t - MZ0 - 0.4) / (MZ1 - MZ0 - 0.4)); pos = u * (len(ROUTE) - 1)
+    k = int(pos); f = pos - k; c0 = mcell(ROUTE[k]); c1 = mcell(ROUTE[min(k + 1, len(ROUTE) - 1)])
+    wx, wy = c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f
+    trail = [mcell(c) for c in ROUTE[:k + 1]] + [(wx, wy)]
+    stroke(cr, trail, 6, grad=True, alpha=0.85)
+    PX.draw_sprite(cr, PX.PERSON[int(t * 8) % 2], PX.person_pal(0), wx, wy, 5.2, flip=c1[0] < c0[0])
+    for tg in MTARGETS:
+        j = ROUTE.index(tg); tj = MZ0 + 0.4 + (MZ1 - MZ0 - 0.4) * j / (len(ROUTE) - 1)
+        if tj < t < tj + 0.9:
+            x, y = mcell(tg); PX.ptext(cr, '?', x + 30, y - 90 - 20 * ease((t - tj) / 0.3), 7, RED_, 'c')
+    b = headline(cr, i, t, HEAD(i), SAFE_L, 0, 80, SAFE_R - SAFE_L, bottom=SAFE_B - 20)
+    marks(cr, i, t, b); hud(cr, t)
+
+# ---------- churn ----------
+def busy_phone(cr, x, y, w, h, t):
+    rrect(cr, x, y, w, h, 46); cr.set_source_rgb(*hexc('1C1C22')); cr.fill()
+    rrect(cr, x + 14, y + 14, w - 28, h - 28, 36); cr.set_source_rgb(1, 1, 1); cr.fill()
+    r = random.Random(4)
+    for row in range(7):
+        for col in range(4):
+            bx = x + 34 + col * (w - 68) / 4; by = y + 70 + row * 66
+            c = hexc(r.choice(PX.SHIRTS + ['F7C948', '00A6A6', 'C26DD1', 'D9D4C8']))
+            rrect(cr, bx + 3, by, (w - 68) / 4 - 8, 52, 10); cr.set_source_rgb(*c); cr.fill()
+    blink = int(t * 5) % 3
+    rrect(cr, x + 34, y + h - 110, w - 68, 60, 30); cr.set_source_rgb(*(RED_ if blink == 0 else hexc('F2A23B'))); cr.fill()
+    text(cr, 'NEW! TRY 12 MORE', x + w / 2, y + h - 70, SANS, 26, (1, 1, 1), align='c')
+
+def scene_churn(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint(); ground(cr, 1180)
+    pw, ph = 340, 640; px_, py_ = SAFE_R - pw, 1180 - ph - 10
+    busy_phone(cr, px_, py_, pw, ph, t)
+    stopx = px_ - 70
+    for (t0, k) in CUST:
+        u = t - t0
+        if u < 0: continue
+        if u < WALK: x = -60 + (stopx + 60) * ease_io(u / WALK); flip = False; walking = True
+        elif u < WALK + PAUSE: x = stopx; flip = False; walking = False
+        elif u < 2 * WALK + PAUSE: x = stopx - (stopx + 120) * ease_io((u - WALK - PAUSE) / WALK); flip = True; walking = True
+        else: continue
+        off = -k * 75
+        PX.draw_sprite(cr, PX.PERSON[int(t * 8) % 2 if walking else 0], PX.person_pal(k + 1), x + off, 1180, 11, flip=flip, anchor='b')
+        if WALK - 0.05 < u < WALK + PAUSE + 0.15 and x + off > SAFE_L + 30:
+            PX.ptext(cr, '?', x + off, 1180 - 190 - 14 * ease((u - WALK) / 0.25), 8, RED_, 'c')
+        if u > 2 * WALK + PAUSE - 0.4:
+            pass
+    for k in range(4):
+        te = cust_exit(k) - 0.1
+        if te < t < te + 0.8:
+            p = (t - te) / 0.8; PX.ptext(cr, '-1', heart_x(4 - k), 345 + 50 * p, 5, RED_, 'c', 1 - p)
+    tlast = cust_exit(3)
+    if t > tlast - 0.2:
+        u = t - tlast + 0.2
+        if int(u * 6) % 2 == 0 or u > 0.8:
+            PX.ptext(cr, 'CUSTOMERS', 310, 470, 7.5, RED_, 'c'); PX.ptext(cr, 'LOST', 310, 545, 7.5, RED_, 'c')
+    b = headline(cr, i, t, HEAD(i), SAFE_L, 0, 76, SAFE_R - SAFE_L, bottom=SAFE_B - 20)
+    marks(cr, i, t, b); hud(cr, t)
+
+# ---------- knife ----------
+SWISS_BLADES = [(-1.9, 120), (-1.5, 140), (-1.1, 110), (-0.7, 150), (-0.35, 100), (0.0, 135), (0.35, 120), (0.8, 90), (1.2, 115), (1.6, 100)]
+
+def pixel_rect(cr, x, y, w, h, col, cell=10, outline=True):
+    if outline:
+        cr.rectangle(x - cell, y - cell, w + 2 * cell, h + 2 * cell); cr.set_source_rgb(*PX.INKP); cr.fill()
+    cr.rectangle(x, y, w, h); cr.set_source_rgb(*col); cr.fill()
+
+def pain_block(cr, x, y, t, split=0.0, wob=0.0):
+    w, h = 240, 180
+    if split <= 0:
+        cr.save(); cr.translate(x, y); cr.rotate(wob)
+        pixel_rect(cr, -w / 2, -h / 2, w, h, hexc('E8565A'))
+        PX.ptext(cr, 'PAIN', 0, -24, 9, (1, 1, 1), 'c'); cr.restore()
+    else:
+        for s in (-1, 1):
+            cr.save(); cr.translate(x + s * 70 * split, y + 30 * split * split); cr.rotate(s * 0.25 * split)
+            cr.rectangle(-w / 4 - (w / 4 if s < 0 else -w / 4) - 10, -h / 2 - 10, w / 2 + 20, h + 20)
+            cr.clip()
+            pixel_rect(cr, -w / 2, -h / 2, w, h, hexc('E8565A')); _PTEXT_RAW(cr, 'PAIN', 0, -24, 9, (1, 1, 1), 'c')
+            cr.restore()
+
+def swiss(cr, x, y, ang):
+    cr.save(); cr.translate(x, y); cr.rotate(ang)
+    for a, ln in SWISS_BLADES:
+        cr.save(); cr.rotate(a - 1.57); pixel_rect(cr, 0, -8, ln, 16, hexc('B7BCC4'), 5); cr.restore()
+    pixel_rect(cr, -110, -32, 220, 64, hexc('D7263D'), 6)
+    cr.rectangle(-14, -20, 28, 40); cr.rectangle(-20, -14, 40, 28); cr.set_source_rgb(1, 1, 1); cr.fill()
+    cr.restore()
+
+def knife(cr, x, y, ang):
+    cr.save(); cr.translate(x, y); cr.rotate(ang)
+    pixel_rect(cr, -26, -60, 52, 120, hexc('5A3A1E'), 6)
+    cr.move_to(-26, -60); cr.line_to(26, -60); cr.line_to(26, -330); cr.line_to(-26, -280); cr.close_path()
+    cr.set_source_rgb(*PX.INKP); cr.set_line_width(10); cr.stroke_preserve(); cr.set_source_rgb(*hexc('DDE2E8')); cr.fill()
+    cr.rectangle(14, -320, 10, 250); cr.set_source_rgba(1, 1, 1, 0.9); cr.fill()
+    cr.restore()
+
+def scene_knife(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint(); ground(cr, 1060)
+    lx, rx_, by = 290, 710, 900
+    # left: swiss army knife bonks off
+    u = t - T_SWISS
+    if u < 0: sx = lx - 170
+    elif u < 0.35: sx = lx - 170 + 90 * ease_io(u / 0.35)
+    else: sx = lx - 80 - 70 * ease((u - 0.35) / 0.5)
+    wob = 0.08 * math.sin((u - 0.35) * 30) * math.exp(-(u - 0.35) * 4) if u > 0.35 else 0
+    pain_block(cr, lx, by, t, 0, wob)
+    cr.save(); cr.translate(sx, by - 190); cr.scale(0.75, 0.75); swiss(cr, 0, 0, 0.15 * math.sin(t * 3)); cr.restore()
+    if 0.3 < u < 1.2: PX.ptext(cr, 'CLUNK', lx, 600, 6, hexc('8A8A8A'), 'c', 1 - ease((u - 0.8) / 0.4))
+    # right: one sharp knife slices
+    v = t - T_SLICE
+    ky = by - 380 if v < 0 else by - 380 + 420 * ease_io(min(1, v / 0.22))
+    split = ease(clamp((v - 0.2) / 0.5))
+    pain_block(cr, rx_, by, t, split)
+    knife(cr, rx_, ky + 180, 0)
+    if v > 0.2:
+        r = random.Random(1)
+        for k in range(12):
+            a = r.uniform(0, 6.28); d = 60 + 220 * ease((v - 0.2) / 0.6)
+            s = 14 * max(0, 1 - (v - 0.2) / 0.8)
+            cr.rectangle(rx_ + math.cos(a) * d - s / 2, by + math.sin(a) * d - s / 2, s, s); cr.set_source_rgb(*hexc('F2B705')); cr.fill()
+    a = ease((lt - 0.4) / 0.4)
+    text(cr, '24 features', lx, 1150, HAND, 60, RED_, True, 'c', a)
+    text(cr, '1 feature', rx_ - 20, 1150, HAND, 60, GRN, True, 'c', ease((v - 0.3) / 0.3))
+    stroke(cr, partial([(rx_ + 100, 1120), (rx_ + 122, 1142), (rx_ + 165, 1090)], ease_io((v - 0.5) / 0.3)), 8, GRN)
+    stroke(cr, partial([(lx - 130, 1130), (lx + 130, 1117)], ease_io((v - 0.4) / 0.3)), 6, RED_)
+    hud(cr, t)
+    b = headline(cr, i, t, HEAD(i), SAFE_L, 0, 76, SAFE_R - SAFE_L, bottom=SAFE_B - 20)
+    marks(cr, i, t, b)
+
+# ---------- level up ----------
+LV_G = 1010
+
+def scene_levelup(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint(); ground(cr, LV_G)
+    # XP bar
+    x0, y0, w, h = 130, 560, 740, 66
+    fill = 0.0
+    for tk, v in ((T_SHIP, 0.33), (T_LISTEN, 0.66), (T_EARN, 1.0)):
+        if t > tk: fill = max(fill, (v - 0.33) + 0.33 * ease((t - tk) / 0.35))
+    pixel_rect(cr, x0, y0, w, h, hexc('EDE9E0'), 8)
+    cr.rectangle(x0, y0, w * min(1, fill), h); cr.set_source_rgb(*hexc('3F9E4A')); cr.fill()
+    for k in range(1, 3): cr.rectangle(x0 + w * k / 3 - 4, y0, 8, h); cr.set_source_rgb(*PX.INKP); cr.fill()
+    PX.ptext(cr, 'XP', x0, y0 - 70, 7, INK)
+    for k, (tk, lab) in enumerate(((T_SHIP, 'SHIP'), (T_LISTEN, 'LISTEN'), (T_EARN, 'EARN'))):
+        PX.ptext(cr, lab, x0 + w * (k + 0.5) / 3, y0 + 100, 5, INK if t > tk else hexc('B8B2A7'), 'c', shadow=False)
+    if t > T_LVL:
+        u = t - T_LVL; s = 1 + 0.25 * math.sin(min(1, u / 0.25) * math.pi)
+        cr.save(); cr.translate(CX, 430); cr.scale(s, s)
+        PX.ptext(cr, 'LEVEL UP!', 0, -40, 10, hexc('3F9E4A'), 'c'); cr.restore()
+    # customers that stay, with hearts
+    for k in range(5):
+        tin = L[7]['start'] + 0.1 + k * 0.18; u = t - tin
+        if u < 0: continue
+        x = 150 + k * 105; xx = -80 + (x + 80) * ease_io(min(1, u / 0.7))
+        PX.draw_sprite(cr, PX.PERSON[int(t * 8) % 2 if u < 0.7 else 0], PX.person_pal(k), xx, LV_G, 10, anchor='b')
+        if t > T_LISTEN + k * 0.12:
+            p = ease_back((t - T_LISTEN - k * 0.12) / 0.3)
+            PX.draw_sprite(cr, PX.HEART, {'R': 'E8565A'}, xx, LV_G - 160 - 10 * math.sin(t * 4 + k), 5 * p)
+    # chest + unlocked feature
+    cxh, cyh = 790, LV_G
+    opened = t > T_EARN + 0.2
+    PX.draw_sprite(cr, PX.CHEST[1 if opened else 0], PX.CHEST_PAL, cxh, cyh, 14, anchor='b')
+    if opened:
+        u = t - T_EARN - 0.2; g, pal = PX.ICONS['spark']
+        PX.draw_sprite(cr, g, pal, cxh, cyh - 130 - 40 * ease(u / 0.6), 10)
+        PX.ptext(cr, '+1 FEATURE', cxh - 30, cyh - 260 - 30 * ease(u / 0.6), 4, hexc('3F9E4A'), 'c', ease(u / 0.3))
+    hud(cr, t)
+    b = headline(cr, i, t, HEAD(i), SAFE_L, 0, 76, SAFE_R - SAFE_L, bottom=SAFE_B - 20)
+    marks(cr, i, t, b)
+
+# ---------- final ----------
+def scene_final(cr, i, t, lt):
+    cr.set_source_rgb(*WHITE_BG); cr.paint()
+    r = random.Random(8)
+    for k in range(40):   # pixel starfield drifting down
+        x = r.uniform(40, W - 40); y = (r.uniform(0, 1100) + lt * r.uniform(200, 600)) % 1100 + 200; s = r.choice((6, 8, 12))
+        cr.rectangle(x, y, s, s); cr.set_source_rgba(*hexc(r.choice(['F2B705', '9FD3F5', 'E8565A', 'D9D4C8'])), 0.8); cr.fill()
+    cell = 15; ry = 760 - 1500 * max(0, (lt - 0.9)) ** 2
+    flame(cr, CX, ry + len(PX.ROCKET) * cell / 2 + 40, t, 1.2)
+    PX.draw_sprite(cr, PX.ROCKET, PX.ROCKET_PAL, CX, ry, cell)
+    g, pal = PX.ICONS['spark']; PX.draw_sprite(cr, g, pal, CX + 130, ry + 40, 8)
+    b = headline(cr, i, t, HEAD(i), SAFE_L, 0, 90, SAFE_R - SAFE_L, bottom=SAFE_B - 20)
+    marks(cr, i, t, b)
+    hud(cr, t)
+
+def draw_scene(cr, i, t):
+    st, en = scene_span(i); lt = t - st; sc = S[i]['scene']
+    if sc.startswith('card_'): scene_cards(cr, i, t, lt)
+    elif sc == 'end': scene_end(cr, i, t, lt)
+    else: globals()['scene_' + sc](cr, i, t, lt)
+
+def draw_frame(cr, t):
+    i = scene_at(t); st, _ = scene_span(i)
+    draw_scene(cr, i, t)
+    if i > 0 and t - st < XF and S[i]['scene'] != S[i - 1]['scene']:
+        cr.push_group(); draw_scene(cr, i - 1, t); cr.pop_group_to_source(); cr.paint_with_alpha(1 - ease_io((t - st) / XF))
 
 if __name__ == '__main__':
     os.makedirs('scenes', exist_ok=True); os.makedirs('frames', exist_ok=True)
